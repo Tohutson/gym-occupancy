@@ -51,7 +51,7 @@ class DashboardControllerTest {
 
     private DashboardResponse response() {
         return new DashboardResponse(
-                Instant.EPOCH, "UTC", "DAYS_7", null, null, null, null, null,
+                Instant.EPOCH, "UTC", "DAYS_7", Instant.EPOCH, Instant.EPOCH, null, null, null, null, null,
                 List.of(), List.of(), List.of());
     }
 }

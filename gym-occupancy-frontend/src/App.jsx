@@ -187,8 +187,8 @@ function App() {
       <section className="visit-section" aria-labelledby="visit-heading">
         <div>
           <p className="section-label">Plan a visit</p>
-          <h2 id="visit-heading">Quieter times later today</h2>
-          <p>Based on the lowest expected 30-minute periods for this weekday.</p>
+          <h2 id="visit-heading">Quieter times today</h2>
+          <p>The three quietest historical 30-minute periods from 6 am–11 pm, including earlier today. Based on this weekday, without adjustments for live occupancy.</p>
         </div>
         {dashboard.recommendedVisitWindows.length ? (
           <ol className="visit-times">
@@ -200,7 +200,7 @@ function App() {
             ))}
           </ol>
         ) : (
-          <p className="insufficient">Not enough later historical data to suggest a time.</p>
+          <p className="insufficient">Not enough historical data to suggest a time.</p>
         )}
       </section>
     </main>

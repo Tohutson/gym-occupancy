@@ -46,11 +46,16 @@ function ChartTooltip({ active, payload, label, timezone }) {
 
 export default function OccupancyChart({ dashboard }) {
   const data = buildChartData(dashboard);
+  const typical = dashboard.range === "TODAY" ? (dashboard.typicalDay ?? []).map((point) => ({
+    timestamp: new Date(point.time).getTime(),
+    expected: point.average,
+    expectedRange: [point.lowerQuartile, point.upperQuartile],
+  })) : [];
   const measurements = data.filter((point) => Number.isFinite(point.count));
   const hasMeasurements = measurements.length > 0;
   const observedMaximum = Math.max(
     0,
-    ...data.map((point) => Math.max(point.count ?? 0, point.expectedRange?.[1] ?? 0))
+    ...[...data, ...typical].map((point) => Math.max(point.count ?? 0, point.expectedRange?.[1] ?? 0))
   );
   const chartMaximum = Math.min(
     dashboard.facility.capacity || Number.POSITIVE_INFINITY,
@@ -59,11 +64,13 @@ export default function OccupancyChart({ dashboard }) {
   const validTimestamps = data.map((point) => point.timestamp).filter(Number.isFinite);
   const dataMinimum = Math.min(...validTimestamps);
   const dataMaximum = Math.max(...validTimestamps);
-  const xDomain = dataMinimum === dataMaximum
+  const xDomain = dashboard.range === "TODAY" && dashboard.chartStart && dashboard.chartEnd
+    ? [new Date(dashboard.chartStart).getTime(), new Date(dashboard.chartEnd).getTime()]
+    : dataMinimum === dataMaximum
     ? [dataMinimum - 15 * 60 * 1000, dataMaximum + 15 * 60 * 1000]
     : ["dataMin", "dataMax"];
 
-  if (!hasMeasurements) {
+  if (!hasMeasurements && !typical.length) {
     return <div className="chart-empty">No measurements exist in this time range.</div>;
   }
 
@@ -77,6 +84,7 @@ export default function OccupancyChart({ dashboard }) {
             type="number"
             scale="time"
             domain={xDomain}
+            allowDataOverflow={dashboard.range === "TODAY"}
             minTickGap={36}
             tickLine={false}
             axisLine={false}
@@ -92,6 +100,7 @@ export default function OccupancyChart({ dashboard }) {
           <Tooltip content={<ChartTooltip timezone={dashboard.timezone} />} />
           {dashboard.range === "TODAY" && (
             <Area
+              data={typical}
               dataKey="expectedRange"
               stroke="none"
               fill="#d6e7e4"
@@ -102,6 +111,7 @@ export default function OccupancyChart({ dashboard }) {
           )}
           {dashboard.range === "TODAY" && (
             <Line
+              data={typical}
               dataKey="expected"
               name="Typical"
               stroke="#6b8e88"

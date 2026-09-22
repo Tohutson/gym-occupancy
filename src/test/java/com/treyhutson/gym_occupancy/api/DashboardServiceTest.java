@@ -59,7 +59,12 @@ class DashboardServiceTest {
         assertEquals(40, response.today().minimum());
         assertEquals(64, response.today().maximum());
         assertEquals(2, response.measurements().size());
-        assertEquals(4, response.typicalDay().size());
+        assertEquals(7, response.typicalDay().size());
+        assertEquals(Instant.parse("2026-08-24T10:00:00Z"), response.chartStart());
+        assertEquals(Instant.parse("2026-08-25T03:00:00Z"), response.chartEnd());
+        assertEquals(Instant.parse("2026-08-24T10:00:00Z"), response.recommendedVisitWindows().get(0).start());
+        assertEquals(List.of(5.0, 20.0, 25.0), response.recommendedVisitWindows().stream()
+                .map(DashboardResponse.VisitWindow::expectedCount).toList());
         assertFalse(response.freshness().stale());
         assertEquals(3, response.recommendedVisitWindows().size());
     }
@@ -87,6 +92,9 @@ class DashboardServiceTest {
 
     private HistoricalAnalysis analysis() {
         List<HistoricalAnalysis.BaselineBucket> buckets = List.of(
+                new HistoricalAnalysis.BaselineBucket(LocalTime.of(5, 30), 1, 0, 2, 12, 4),
+                new HistoricalAnalysis.BaselineBucket(LocalTime.of(6, 0), 5, 0, 10, 12, 4),
+                new HistoricalAnalysis.BaselineBucket(LocalTime.of(23, 0), 1, 0, 2, 12, 4),
                 new HistoricalAnalysis.BaselineBucket(LocalTime.of(16, 30), 30, 25, 35, 12, 4),
                 new HistoricalAnalysis.BaselineBucket(LocalTime.of(17, 0), 20, 15, 25, 12, 4),
                 new HistoricalAnalysis.BaselineBucket(LocalTime.of(18, 0), 25, 20, 30, 12, 4),

@@ -9,6 +9,8 @@ public record DashboardResponse(
         Instant generatedAt,
         String timezone,
         String range,
+        Instant chartStart,
+        Instant chartEnd,
         Facility facility,
         CurrentOccupancy current,
         OccupancyComparison comparison,

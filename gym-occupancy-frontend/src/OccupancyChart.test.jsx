@@ -6,12 +6,12 @@ jest.mock("recharts", () => ({
   Area: () => <div data-testid="area" />,
   CartesianGrid: () => null,
   ComposedChart: ({ children }) => <div data-testid="chart">{children}</div>,
-  Line: ({ dataKey, dot }) => (
-    <div data-testid={`line-${dataKey}`} data-dot-radius={dot?.r ?? "none"} />
+  Line: ({ dataKey, dot, data }) => (
+    <div data-testid={`line-${dataKey}`} data-dot-radius={dot?.r ?? "none"} data-points={JSON.stringify(data)} />
   ),
   ResponsiveContainer: ({ children }) => <div data-testid="responsive-container">{children}</div>,
   Tooltip: () => null,
-  XAxis: () => null,
+  XAxis: ({ domain }) => <div data-testid="x-axis" data-domain={JSON.stringify(domain)} />,
   YAxis: () => null,
 }));
 
@@ -49,4 +49,23 @@ test("renders an empty state when no valid measurements exist", () => {
 
   expect(screen.getByText("No measurements exist in this time range.")).toBeInTheDocument();
   expect(screen.queryByTestId("chart")).not.toBeInTheDocument();
+});
+
+test("shows the entire typical day without measurements and fixes the Today bounds", () => {
+  const value = {
+    ...dashboard([]),
+    range: "TODAY",
+    chartStart: "2026-08-24T10:00:00Z",
+    chartEnd: "2026-08-25T03:00:00Z",
+    typicalDay: [
+      { time: "2026-08-24T10:00:00Z", average: 10, lowerQuartile: 5, upperQuartile: 15 },
+      { time: "2026-08-25T03:00:00Z", average: 20, lowerQuartile: 15, upperQuartile: 25 },
+    ],
+  };
+  render(<OccupancyChart dashboard={value} />);
+  expect(screen.getByTestId("chart")).toBeInTheDocument();
+  expect(JSON.parse(screen.getByTestId("x-axis").dataset.domain)).toEqual([
+    Date.parse(value.chartStart), Date.parse(value.chartEnd),
+  ]);
+  expect(JSON.parse(screen.getByTestId("line-expected").dataset.points)).toHaveLength(2);
 });

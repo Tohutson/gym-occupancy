@@ -78,6 +78,8 @@ public class DashboardService {
                 now,
                 properties.getSourceZone().getId(),
                 range.name(),
+                localNow.toLocalDate().atTime(6, 0).atZone(properties.getSourceZone()).toInstant(),
+                localNow.toLocalDate().atTime(23, 0).atZone(properties.getSourceZone()).toInstant(),
                 new DashboardResponse.Facility(current.getFacilityId(), current.getFacilityName(), current.getLocationName(), current.getTotalCapacity()),
                 new DashboardResponse.CurrentOccupancy(current.getLastCount(), percent, current.isClosed(), current.getLastUpdatedDateAndTime()),
                 analysis.comparison(),
@@ -113,14 +115,15 @@ public class DashboardService {
     }
 
     private List<DashboardResponse.VisitWindow> recommendedWindows(ZonedDateTime now, List<BaselineBucket> baseline) {
-        List<BaselineBucket> future = baseline.stream()
-                .filter(bucket -> bucket.start().isAfter(now.toLocalTime()))
+        List<BaselineBucket> quietest = baseline.stream()
+                .filter(bucket -> !bucket.start().isBefore(LocalTime.of(6, 0))
+                        && bucket.start().isBefore(LocalTime.of(23, 0)))
                 .sorted(Comparator.comparingDouble(BaselineBucket::average))
                 .limit(3)
                 .sorted(Comparator.comparing(BaselineBucket::start))
                 .toList();
         List<DashboardResponse.VisitWindow> result = new ArrayList<>();
-        for (BaselineBucket bucket : future) {
+        for (BaselineBucket bucket : quietest) {
             Instant start = now.toLocalDate().atTime(bucket.start()).atZone(properties.getSourceZone()).toInstant();
             result.add(new DashboardResponse.VisitWindow(start, start.plus(Duration.ofMinutes(30)), bucket.average()));
         }
