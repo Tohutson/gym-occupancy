@@ -2,8 +2,8 @@ package com.treyhutson.gym_occupancy.health;
 
 import com.treyhutson.gym_occupancy.config.OccupancyProperties;
 import com.treyhutson.gym_occupancy.persistence.FacilityCountRepository;
-import org.springframework.boot.actuate.health.Health;
-import org.springframework.boot.actuate.health.HealthIndicator;
+import org.springframework.boot.health.contributor.Health;
+import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
