@@ -20,7 +20,7 @@ If an HTTP request fails, the collector adds no readings. The next request occur
 | `OCCUPANCY_POLL_DELAY` | `5m` | Interval after a collection ends. The minimum is five minutes. |
 | `OCCUPANCY_RETENTION` | `730d` | Time to keep readings. |
 | `OCCUPANCY_STALE_AFTER` | `30m` | Maximum age of a current reading. See [health checks](health.md) for the readiness rule. |
-| `OCCUPANCY_BASELINE_LOOKBACK` | `56d` | Period for historical samples. |
+| `OCCUPANCY_BASELINE_LOOKBACK` | `56d` | Period for floor trends and historical comparisons. |
 | `OCCUPANCY_BASELINE_MINIMUM_DAYS` | `3` | Minimum number of dates for an estimate. |
 | `OCCUPANCY_GYM_FLOOR_IDS` | Empty | Comma-separated IDs for the whole-gym total. See the [floor selection rules](dashboard-api.md#floor-selection). |
 

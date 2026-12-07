@@ -162,7 +162,32 @@ class GymDashboardServiceTest {
         assertEquals(35, predicted.size());
         assertEquals(new GymOverview.PredictedPoint(Instant.parse("2026-08-24T10:00:00Z"), 60.0, 3, List.of()),
                 predicted.getFirst());
-        assertNull(predicted.get(2).expectedCount());
+        assertEquals(60.0, predicted.get(2).expectedCount());
+        assertNull(predicted.get(3).expectedCount());
+    }
+
+    @Test
+    void usesTheNearestReadingFromEachOfTheLastSixteenMatchingWeekdays() {
+        for (String date : List.of("2026-05-04", "2026-05-18", "2026-06-15")) {
+            history.addAll(List.of(
+                    reading(FLOOR_2, date + "T09:20:00Z", 90, false),
+                    reading(FLOOR_2, date + "T10:20:00Z", 20, false),
+                    reading(FLOOR_2, date + "T10:22:00Z", 80, false),
+                    reading(FLOOR_3, date + "T09:00:00Z", 30, false),
+                    reading(FLOOR_3, date + "T11:00:00Z", 70, false)));
+        }
+        history.addAll(List.of(
+                reading(FLOOR_2, "2026-04-27T10:00:00Z", 100, false),
+                reading(FLOOR_3, "2026-04-27T10:00:00Z", 100, false),
+                reading(FLOOR_2, "2026-08-03T08:59:00Z", 100, false),
+                reading(FLOOR_3, "2026-08-03T11:01:00Z", 100, false)));
+
+        GymOverview result = service.overview();
+
+        assertEquals(new GymOverview.PredictedPoint(result.chartStart(), 50.0, 3, List.of()),
+                result.predicted().getFirst());
+        assertNull(result.floors().getFirst().weekdayAverage());
+        assertNull(service.floorTrend(FLOOR_2, DayOfWeek.MONDAY).predicted().getFirst().expectedCount());
     }
 
     @Test
@@ -210,6 +235,7 @@ class GymDashboardServiceTest {
                 reading(FLOOR_2, "2026-08-04T10:00:00Z", 20, false),
                 reading(FLOOR_2, "2026-08-11T10:00:00Z", 30, false),
                 reading(FLOOR_2, "2026-08-18T10:00:00Z", 40, false),
+                reading(FLOOR_2, "2026-08-18T10:15:00Z", 90, false),
                 reading(FLOOR_3, "2026-08-18T10:00:00Z", 90, false),
                 reading(FLOOR_2, "2026-08-17T10:00:00Z", 90, false)));
 
@@ -218,6 +244,7 @@ class GymDashboardServiceTest {
         assertEquals(FLOOR_2, result.facilityId());
         assertEquals(DayOfWeek.TUESDAY, result.weekday());
         assertEquals(new GymOverview.PredictedPoint(result.chartStart(), 30.0, 3, List.of()), result.predicted().getFirst());
+        assertNull(result.predicted().get(2).expectedCount());
         assertEquals(result.chartEnd(), result.predicted().getLast().time());
     }
 

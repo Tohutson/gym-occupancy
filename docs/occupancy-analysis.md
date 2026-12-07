@@ -6,9 +6,13 @@ The app uses the configured facility time zone for local dates and times. The de
 
 For each elapsed five-minute point, the whole-gym chart uses the latest source reading at or before that point for each floor. The app uses zero for a closed floor if its reading is within the age limit. For an open floor, it uses a count within the age limit regardless of capacity. The total is unavailable if a floor has no reading or its reading exceeds the age limit.
 
-Forecasts use 30-minute points. For each floor, the app takes one sample at each local time from each matching weekday before today. A sample requires a reading within the age limit. Closed floors contribute zero.
+Forecasts use 30-minute points. For each floor and each point, the app takes at most one sample from each past date with the same weekday. Closed floors contribute zero.
 
-The app calculates the floor mean if there are sufficient sample dates. The defaults are a lookback of 56 days and a minimum of three dates. The whole-gym forecast adds the floor means if all floors have a mean for that time. Each floor can use different sample dates. If the chart has no forecast, the dashboard shows which floors need more history at the time with the best coverage.
+The whole-gym forecast uses up to 16 weeks of history. It uses the nearest reading up to 60 minutes before or after each point. If two readings are equally near, it uses the earlier reading.
+
+The floor chart uses the latest reading at or before each point. It uses the configured lookback and age limit. The defaults are 56 days and 30 minutes.
+
+The app calculates the floor mean if there are sufficient sample dates. The default minimum is three dates. The whole-gym forecast adds the floor means if all floors have a mean for that time. Each floor can use different sample dates. If the chart has no forecast, the dashboard shows which floors need more history at the time with the best coverage.
 
 The whole-gym chart connects forecast points up to 30 minutes apart. The floor chart connects forecast points up to 60 minutes apart.
 
