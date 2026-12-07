@@ -30,8 +30,11 @@ function FloorTile({ floor, name, area, weekday, timezone, refreshFailed }) {
   if (!floor) return <span className={className}>{content}</span>;
 
   const description = [name, reading.label];
-  if (floor.count != null && !refreshFailed && floor.status !== "CLOSED") {
-    description.push(`${formatCount(floor.count)} people`);
+  if (reading.comparison) {
+    description.push(reading.comparison);
+    if (floor.weekdayAverage != null) {
+      description.push(`Average on ${weekday}s: ${formatCount(floor.weekdayAverage)} people`);
+    }
   }
   if (floor.measuredAt) {
     description.push(`Last reading at ${formatTime(floor.measuredAt, timezone)}`);
@@ -89,7 +92,7 @@ export default function FloorCutaway({ floors, weekday, timezone, refreshFailed 
         <span className="floor-panel-kicker">By floor</span>
       </div>
       <p className="floor-description">
-        Select a floor or aquatics area to see its weekday trend.
+        Colors compare live counts with the average for past {weekday}s. Select an area to see its trend.
       </p>
       <ul className="cutaway" aria-label="Recreation and Wellness Center floors">
         {levels.map(({ number, offset, width, area, floor }) => (
@@ -112,10 +115,10 @@ export default function FloorCutaway({ floors, weekday, timezone, refreshFailed 
         </ul>
       )}
       <ul className="floor-legend" aria-label="Floor occupancy color key">
-        <li><i className="quiet-swatch" /> &lt;50%</li>
-        <li><i className="moderate-swatch" /> 50–74%</li>
-        <li><i className="busy-swatch" /> 75%+</li>
-        <li><i className="unavailable-swatch" /> Unavailable</li>
+        <li><i className="quiet-swatch" /> Below average</li>
+        <li><i className="moderate-swatch" /> Near average</li>
+        <li><i className="busy-swatch" /> Above average</li>
+        <li><i className="unavailable-swatch" /> Comparison unavailable</li>
       </ul>
     </section>
   );

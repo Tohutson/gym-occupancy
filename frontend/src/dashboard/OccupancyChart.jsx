@@ -29,7 +29,7 @@ function isolatedDot(points, dataKey, color) {
   };
 }
 
-function ChartTooltip({ active, label, payload, timezone, names }) {
+function ChartTooltip({ active, label, payload, timezone, names, showMeasured }) {
   const point = payload?.[0]?.payload;
   if (!active || !point) return null;
   const unavailable = unavailableReadings(point.unavailableFloorIds, names);
@@ -39,13 +39,15 @@ function ChartTooltip({ active, label, payload, timezone, names }) {
       {point.totalCount != null && <span>Measured: {formatCount(point.totalCount)} people</span>}
       {unavailable && <span>{unavailable}</span>}
       {point.expectedCount != null && <span>Expected: {formatCount(point.expectedCount)} people</span>}
-      {point.sampleDays > 0 && <span>Based on {point.sampleDays} matching days</span>}
+      {point.sampleDays > 0 && (
+        <span>Based on {showMeasured ? "at least " : ""}{point.sampleDays} matching days{showMeasured ? " per floor" : ""}</span>
+      )}
     </div>
   );
 }
 
 export default function OccupancyChart({ data, names, showMeasured = false, emptyMessage }) {
-  const points = useMemo(() => buildChartData(data), [data]);
+  const points = useMemo(() => buildChartData(data, showMeasured ? 30 : 60), [data, showMeasured]);
   const hasMeasured = showMeasured && points.some((point) => point.totalCount != null);
   const hasPredicted = points.some((point) => point.expectedCount != null);
   const start = Date.parse(data.chartStart);
@@ -74,7 +76,9 @@ export default function OccupancyChart({ data, names, showMeasured = false, empt
                 minTickGap={12}
               />
               <YAxis {...AXIS_STYLE} domain={[0, Math.ceil(maximum * 1.1)]} allowDecimals={false} width={38} />
-              <Tooltip filterNull={false} content={<ChartTooltip timezone={data.timezone} names={names} />} />
+              <Tooltip filterNull={false} content={
+                <ChartTooltip timezone={data.timezone} names={names} showMeasured={showMeasured} />
+              } />
               {hasMeasured && (
                 <Line
                   {...LINE_STYLE}
@@ -86,7 +90,12 @@ export default function OccupancyChart({ data, names, showMeasured = false, empt
                 <Line
                   {...LINE_STYLE}
                   dataKey="expectedCount" name="Expected trend" stroke={EXPECTED_COLOR} strokeWidth={2.5}
-                  strokeDasharray="7 5" dot={isolatedDot(points, "expectedCount", EXPECTED_COLOR)}
+                  strokeDasharray="7 5"
+                  dot={showMeasured ? isolatedDot(points, "expectedCount", EXPECTED_COLOR) : ({ cx, cy, index }) => (
+                    cx != null && cy != null && points[index]?.sampleDays > 0
+                      ? <circle cx={cx} cy={cy} r={3} fill={EXPECTED_COLOR} />
+                      : null
+                  )}
                 />
               )}
             </ComposedChart>

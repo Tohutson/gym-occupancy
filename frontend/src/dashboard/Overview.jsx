@@ -4,6 +4,19 @@ import RequestError from "./RequestError";
 import { floorName, unavailableReadings } from "./facilities";
 import { formatCount, formatDate, formatTime } from "./format";
 
+function forecastNote(predicted, minimumDays, weekday, names) {
+  if (predicted.some((point) => point.expectedCount != null)) {
+    return `The expected trend combines floor averages from past ${weekday}s.`;
+  }
+  const fewestMissing = predicted.reduce((fewest, { insufficientFloorIds: ids }) => (
+    ids?.length > 0 && (fewest == null || ids.length < fewest.length) ? ids : fewest
+  ), null);
+  if (!fewestMissing) return "No whole-gym forecast is available yet.";
+  const labels = fewestMissing.map((id) => names.get(id) ?? id).join(", ");
+  const required = minimumDays ? `at least ${minimumDays} past ${weekday}s` : `enough past ${weekday}s`;
+  return `The forecast needs readings for every floor at the same time of day on ${required}. Even at the time with the best coverage, these areas need more history: ${labels}.`;
+}
+
 export default function Overview({ data, weekday, refreshFailed, onRetry }) {
   const latest = data.measured.at(-1);
   const names = new Map(data.floors.map((floor) => [floor.facilityId, floorName(floor)]));
@@ -38,7 +51,7 @@ export default function Overview({ data, weekday, refreshFailed, onRetry }) {
             showMeasured
             emptyMessage="No complete gym totals or expected counts are available yet."
           />
-          <p className="chart-note">The expected trend averages past {weekday}s. Gaps in the measured line indicate incomplete floor data.</p>
+          <p className="chart-note">{forecastNote(data.predicted, data.minimumSampleDays, weekday, names)}</p>
         </section>
         <FloorCutaway
           floors={data.floors} weekday={weekday} timezone={data.timezone} refreshFailed={refreshFailed}

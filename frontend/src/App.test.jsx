@@ -9,21 +9,21 @@ const chartEnd = "2026-12-07T23:00:00-05:00";
 const timezone = "America/New_York";
 const measuredAt = "2026-12-07T09:05:00-05:00";
 
-function floor(level, status, count, percentOfCapacity) {
-  return { facilityId: `RWC Floor ${level}`, status, count, percentOfCapacity, measuredAt };
+function floor(level, status, count, weekdayAverage) {
+  return { facilityId: `RWC Floor ${level}`, status, count, weekdayAverage, measuredAt };
 }
 
 const overview = {
   chartStart, chartEnd, timezone, generatedAt: measuredAt,
   floors: [
-    floor(9, "OPEN", 0, 0),
+    floor(9, "OPEN", 0, 10),
     floor(8, "OPEN", 55, 55),
-    floor(7, "OPEN", 75, 75),
+    floor(7, "OPEN", 75, 60),
     floor(6, "STALE", null, null),
     floor(5, "CLOSED", null, null),
-    { facilityId: "RWC Lap Pool", status: "OPEN", count: 9, percentOfCapacity: 90, measuredAt },
+    { facilityId: "RWC Lap Pool", status: "OPEN", count: 9, weekdayAverage: 5, measuredAt },
     { facilityId: "RWC SPA", status: "STALE", measuredAt },
-    { facilityId: "RWC Open Swim Area", status: "OPEN", count: 2, percentOfCapacity: 20, measuredAt },
+    { facilityId: "RWC Open Swim Area", status: "OPEN", count: 2, weekdayAverage: 6, measuredAt },
   ],
   measured: [{ time: measuredAt, totalCount: 0, unavailableFloorIds: [] }],
   predicted: [{ time: chartStart, expectedCount: 10, sampleDays: 3 }],
@@ -59,9 +59,9 @@ test("shows today's total and each physical floor with readable status labels", 
 
   const building = within(screen.getByRole("list", { name: /center floors/i }));
   expect(building.getAllByRole("listitem")).toHaveLength(9);
-  expect(building.getByRole("link", { name: /Floor 9.*0%/ })).toHaveClass("floor-band--quiet");
-  expect(building.getByRole("link", { name: /Floor 8.*55%/ })).toHaveClass("floor-band--moderate");
-  expect(building.getByRole("link", { name: /Floor 7.*75%/ })).toHaveClass("floor-band--busy");
+  expect(building.getByRole("link", { name: /Floor 9.*0 people.*Below average/ })).toHaveClass("floor-band--quiet");
+  expect(building.getByRole("link", { name: /Floor 8.*55 people.*Near average/ })).toHaveClass("floor-band--moderate");
+  expect(building.getByRole("link", { name: /Floor 7.*75 people.*Above average/ })).toHaveClass("floor-band--busy");
   expect(building.getByRole("link", { name: /Floor 6.*Stale/ })).toHaveClass("floor-band--stale");
   expect(building.getAllByText("Untracked")).toHaveLength(4);
 });
@@ -71,9 +71,9 @@ test("divides Floor 5 into three areas and aligns Floors 4 through 6", async () 
 
   const floorFiveBand = (await screen.findByText("Floor 5", { exact: true })).closest("li");
   const aquatics = within(floorFiveBand);
-  expect(aquatics.getByRole("link", { name: /Lap Pool.*90%/ })).toHaveClass("floor-band--busy");
+  expect(aquatics.getByRole("link", { name: /Lap Pool.*9 people.*Above average/ })).toHaveClass("floor-band--busy");
   expect(aquatics.getByRole("link", { name: /Spa.*Stale/ })).toHaveClass("floor-band--stale");
-  expect(aquatics.getByRole("link", { name: /Open Swim.*20%/ })).toHaveClass("floor-band--quiet");
+  expect(aquatics.getByRole("link", { name: /Open Swim.*2 people.*Below average/ })).toHaveClass("floor-band--quiet");
 
   for (const label of ["Floor 4", "Floor 6"]) {
     const band = screen.getByText(label, { exact: true }).closest("li");
@@ -111,6 +111,20 @@ test("lists incomplete floors when the latest gym total is unavailable", async (
   expect(screen.queryByText("people", { exact: true })).not.toBeInTheDocument();
 });
 
+test("explains missing forecast coverage even when measured totals are available", async () => {
+  fetchMock.mockResolvedValue(response({
+    ...overview,
+    minimumSampleDays: 3,
+    predicted: [
+      { expectedCount: null, insufficientFloorIds: ["RWC Floor 6", "RWC SPA"] },
+      { expectedCount: null, insufficientFloorIds: ["RWC SPA"] },
+    ],
+  }));
+  render(<App />);
+  expect(await screen.findByText(/at least 3 past Mondays.*need more history: Spa/)).toBeVisible();
+  expect(screen.getByText("Measured at 9:05 AM")).toBeVisible();
+});
+
 test("opens trends from the cutaway and updates the selected weekday and floor", async () => {
   const user = userEvent.setup();
   render(<App />);
@@ -129,6 +143,23 @@ test("opens trends from the cutaway and updates the selected weekday and floor",
     "/api/dashboard/gym/floor-trend?facilityId=RWC+Floor+8&weekday=saturday", expect.any(Object),
   );
   expect(window.location.hash).toBe("#trends?floor=RWC+Floor+8&day=Saturday");
+});
+
+test("draws a line and keeps both dots when floor forecasts are an hour apart", async () => {
+  window.history.replaceState(null, "", "#trends?floor=RWC+Floor+9&day=Monday");
+  fetchMock.mockImplementation(async (url) => response(url === overviewUrl ? overview : {
+    ...emptyTrend,
+    predicted: [
+      { time: chartStart, expectedCount: 10, sampleDays: 3 },
+      { time: "2026-12-07T06:30:00-05:00", expectedCount: null, sampleDays: 2 },
+      { time: "2026-12-07T07:00:00-05:00", expectedCount: 30, sampleDays: 3 },
+    ],
+  }));
+  render(<App />);
+
+  const chart = await screen.findByRole("application", { name: "Expected floor occupancy" });
+  expect(chart.querySelector('path[stroke-dasharray="7 5"]')).toHaveAttribute("d", expect.stringContaining("L"));
+  expect(chart.querySelectorAll('circle[fill="#a76500"]')).toHaveLength(2);
 });
 
 test("loads a deep link and ignores an outdated trend response after changing floors", async () => {
@@ -161,7 +192,7 @@ test("clears live coloring after a failed refresh and restores it after retry", 
   fetchMock.mockResolvedValueOnce(response(overview)).mockRejectedValueOnce(new Error("Network error"));
 
   await act(async () => render(<App />));
-  expect(screen.getByRole("link", { name: /Floor 9.*0%/ })).toHaveClass("floor-band--quiet");
+  expect(screen.getByRole("link", { name: /Floor 9.*Below average/ })).toHaveClass("floor-band--quiet");
 
   await act(() => vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS));
   expect(screen.getByRole("alert")).toHaveTextContent("Live update failed");
@@ -169,5 +200,5 @@ test("clears live coloring after a failed refresh and restores it after retry", 
 
   await act(async () => screen.getByRole("button", { name: "Try again" }).click());
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /Floor 9.*0%/ })).toHaveClass("floor-band--quiet");
+  expect(screen.getByRole("link", { name: /Floor 9.*Below average/ })).toHaveClass("floor-band--quiet");
 });

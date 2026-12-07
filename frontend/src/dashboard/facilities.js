@@ -27,16 +27,19 @@ export function unavailableReadings(facilityIds = [], names) {
 export function floorReading(floor, refreshFailed) {
   if (refreshFailed) return { label: "Refresh failed", tone: "stale" };
   switch (floor.status) {
-    case "OPEN": {
-      const percentage = Math.round(floor.percentOfCapacity);
-      return {
-        label: `${formatCount(percentage)}%`,
-        tone: percentage >= 75 ? "busy" : percentage >= 50 ? "moderate" : "quiet",
-      };
+    case "OPEN":
+    case "UNKNOWN_CAPACITY": {
+      const label = `${formatCount(floor.count)} people`;
+      const average = floor.weekdayAverage;
+      if (average == null) return { label, tone: "unknown", comparison: "No weekday average" };
+      const difference = floor.count - average;
+      const tolerance = average * 0.15;
+      if (difference < -tolerance) return { label, tone: "quiet", comparison: "Below average" };
+      if (difference > tolerance) return { label, tone: "busy", comparison: "Above average" };
+      return { label, tone: "moderate", comparison: "Near average" };
     }
     case "CLOSED": return { label: "Closed", tone: "closed" };
     case "STALE": return { label: "Stale", tone: "stale" };
-    case "UNKNOWN_CAPACITY": return { label: "No capacity", tone: "unknown" };
     default: return { label: "No data", tone: "missing" };
   }
 }

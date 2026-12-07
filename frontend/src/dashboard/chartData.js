@@ -1,9 +1,11 @@
 const FIVE_MINUTES = 5 * 60 * 1000;
-const HALF_HOUR = 30 * 60 * 1000;
+const MINUTE = 60 * 1000;
 
-export function buildChartData({ chartStart, chartEnd, measured = [], predicted = [] }) {
+export function buildChartData({ chartStart, chartEnd, measured = [], predicted = [] }, predictionGapMinutes = 30) {
   const measuredByTime = new Map(measured.map((point) => [Date.parse(point.time), point]));
-  const predictions = predicted.map((point) => ({ ...point, timestamp: Date.parse(point.time) }));
+  const predictions = predicted
+    .filter((point) => point.expectedCount != null)
+    .map((point) => ({ ...point, timestamp: Date.parse(point.time) }));
   const points = [];
   const start = Date.parse(chartStart);
   const end = Date.parse(chartEnd);
@@ -18,10 +20,8 @@ export function buildChartData({ chartStart, chartEnd, measured = [], predicted 
     if (current?.timestamp === timestamp) {
       expectedCount = current.expectedCount;
       sampleDays = current.sampleDays;
-    } else if (previous?.expectedCount != null && current?.expectedCount != null
-      && current.timestamp - previous.timestamp === HALF_HOUR) {
-      // Interpolate only between adjacent predictions so missing history leaves a gap.
-      const fraction = (timestamp - previous.timestamp) / HALF_HOUR;
+    } else if (previous && current && current.timestamp - previous.timestamp <= predictionGapMinutes * MINUTE) {
+      const fraction = (timestamp - previous.timestamp) / (current.timestamp - previous.timestamp);
       expectedCount = previous.expectedCount + (current.expectedCount - previous.expectedCount) * fraction;
     }
 

@@ -8,14 +8,14 @@
 
 | Display | Status |
 | --- | --- |
-| Green | Below 50% of capacity. |
-| Amber | From 50% to 74% of capacity. |
-| Red | At or above 75% of capacity. |
+| Green | More than 15% below the weekday average for this area. |
+| Amber | At or within 15% of the weekday average for this area. |
+| Red | More than 15% above the weekday average for this area. |
 | Gray | Closed. |
-| Stripes | The reading exceeds the age limit, or the capacity is unknown. |
+| Stripes | The reading exceeds the age limit, the refresh failed, or there is no weekday average. |
 | Dark | No reading is available. |
 
-The colors use the rounded capacity percentage. The dashboard sends a request for new data at five-minute intervals. If a request fails, the dashboard keeps the last chart and marks the live view unavailable. Select **Try again** to send the request again.
+The weekday average uses open readings from the full day on past dates with the same weekday. The dashboard sends a request for new data at five-minute intervals. If a request fails, the dashboard keeps the last chart and marks the live view unavailable. Select **Try again** to send the request again.
 
 ## Floor trends
 
@@ -23,7 +23,7 @@ The colors use the rounded capacity percentage. The dashboard sends a request fo
 2. Select a **Floor or area**.
 3. Select a **Day of week**.
 
-The chart shows the forecast for the selected floor or area and weekday. Each aquatics area has its own trend. A **Floor 5** trend is also available if the source reports that ID or the ID is in the configuration.
+The chart shows the forecast for the selected floor or area and weekday. It connects points up to 60 minutes apart. Each aquatics area has its own trend. A **Floor 5** trend is also available if the source reports that ID or the ID is in the configuration.
 
 The URL contains the selected floor and weekday. Use the URL to share the view. If the number of sample dates is below the minimum, the dashboard shows a message without a forecast.
 

@@ -6,9 +6,15 @@ The app uses the configured facility time zone for local dates and times. The de
 
 For each elapsed five-minute point, the whole-gym chart uses the latest source reading at or before that point for each floor. The app uses zero for a closed floor if its reading is within the age limit. For an open floor, it uses a count within the age limit regardless of capacity. The total is unavailable if a floor has no reading or its reading exceeds the age limit.
 
-Forecasts use 30-minute points. The app takes one sample at each local time from each matching weekday before today. A whole-gym sample requires a complete total. A floor sample requires a reading within the age limit for that floor. Closed floors contribute zero to both forecasts.
+Forecasts use 30-minute points. For each floor, the app takes one sample at each local time from each matching weekday before today. A sample requires a reading within the age limit. Closed floors contribute zero.
 
-The app calculates the mean if there are sufficient sample dates. The defaults are a lookback of 56 days and a minimum of three dates. The chart joins adjacent forecast points that have estimates.
+The app calculates the floor mean if there are sufficient sample dates. The defaults are a lookback of 56 days and a minimum of three dates. The whole-gym forecast adds the floor means if all floors have a mean for that time. Each floor can use different sample dates. If the chart has no forecast, the dashboard shows which floors need more history at the time with the best coverage.
+
+The whole-gym chart connects forecast points up to 30 minutes apart. The floor chart connects forecast points up to 60 minutes apart.
+
+## Live floor colors
+
+The app calculates a mean of all open readings from the full day on past dates with the current local weekday. It uses the configured lookback and minimum number of dates. The floor color shows how the latest count compares with this weekday mean. See the [dashboard color key](dashboard.md#overview).
 
 ## Individual facility API
 
