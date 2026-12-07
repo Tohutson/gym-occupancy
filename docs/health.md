@@ -1,32 +1,12 @@
-# Application Health
+# Health Checks
 
-Spring Boot Actuator provides the health endpoints.
+| Request | Check |
+| --- | --- |
+| `GET /actuator/health/liveness` | The web app can accept requests. |
+| `GET /actuator/health/readiness` | App readiness, database connection, and age of the last stored reading. |
 
-## Liveness
+If the checks pass, the endpoint returns HTTP 200 with `UP`. Readiness returns HTTP 503 with `DOWN` if PostgreSQL is unavailable or the last stored reading exceeds the age limit. It also returns `DOWN` before the collector stores the first reading. The response gives one status for all checks.
 
-Send this request:
+Set `OCCUPANCY_STALE_AFTER` to change the age limit. The default is 30 minutes. Readiness uses the time the collector stored the reading. The live floor display uses the source time.
 
-```text
-GET /actuator/health/liveness
-```
-
-An `UP` response shows that the web application is running. Liveness does not depend on PostgreSQL or recent occupancy data.
-
-## Readiness
-
-Send this request:
-
-```text
-GET /actuator/health/readiness
-```
-
-Readiness internally checks these components, while production responses omit component details:
-
-- `db` checks the PostgreSQL connection.
-- `occupancyData` checks the age of the latest successful measurement.
-
-The endpoint returns HTTP `503` when PostgreSQL is unavailable, no successful measurement exists, or the latest measurement is stale.
-
-Set `OCCUPANCY_STALE_AFTER` to control the data age limit. The default value is 30 minutes.
-
-The dashboard uses the same data age limit. It shows a stale-data warning when the latest collection is older than the limit.
+Docker uses readiness for the app container health check. If a check fails, see [Linux operations](linux-deployment.md#find-the-cause-of-a-failure).

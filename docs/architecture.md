@@ -1,48 +1,23 @@
-# Architecture
+# Application Structure
 
-## Components
-
-The application has four runtime components:
-
-1. The collector requests occupancy data and validates the response.
-2. PostgreSQL stores valid measurements.
-3. The Spring Boot API calculates bounded dashboard responses.
-4. The React dashboard presents the response.
-
-The production Docker image includes the compiled React files in the Spring Boot JAR. Spring Boot serves the page and the API on port `8080`.
-
-## Data flow
+Spring Boot starts the collector, handles HTTP requests, and serves the React dashboard. PostgreSQL stores the occupancy readings.
 
 ```text
-Upstream occupancy service
-        |
-        v
-ExternalFacilityService
-        |
-        v
-OccupancyCollectionService -> PostgreSQL <- DashboardService
-                                      |             |
-                                      v             v
-                                 health checks   React dashboard
+Occupancy endpoint -> Collector -> PostgreSQL
+                                       |
+Browser <--------- Spring Boot dashboard API
 ```
 
-The HTTP client configuration sets the request timeouts. `ExternalFacilityService` validates each response, and the scheduler makes the next attempt on its regular polling interval. `OccupancyCollectionService` owns timestamp conversion and transactional persistence. A failed collection does not create a row.
+| Path | Contents |
+| --- | --- |
+| `frontend/src/dashboard/` | Dashboard views, charts, and navigation. |
+| `frontend/src/api/` | Dashboard API requests. |
+| `src/main/java/com/treyhutson/gym_occupancy/` | Collector, dashboard API, analysis, health, and database access. |
+| `src/main/resources/db/migration/` | Flyway database migrations. |
+| `src/test/` | Backend tests. |
 
-`HistoricalBaselineService` reads a bounded eight-week period for one facility. `DashboardService` reads at most seven days of chart measurements for one facility. Normal dashboard requests do not load the full measurement table.
+Flyway applies the database migrations at startup. Hibernate validates the schema. Add a numbered Flyway migration to change the schema.
 
-## Time handling
+The Docker build puts the React files in the Spring Boot JAR. In this build, the web page and the API use the same protocol, hostname, and port.
 
-The application stores source and collection timestamps as UTC instants. `OCCUPANCY_SOURCE_ZONE` controls these operations:
-
-- Interpret a source timestamp that does not contain a UTC offset.
-- Select the local weekday.
-- Select the local 30-minute baseline bucket.
-- Calculate the start of the local day.
-
-The default source timezone is `America/New_York`.
-
-## Database changes
-
-Flyway owns production schema changes. Hibernate validates the result. Add a numbered migration in `src/main/resources/db/migration` for each schema change.
-
-Dashboard and baseline history queries use the index on facility ID and source measurement time. Retention and readiness use collection time.
+For local frontend work, see [the development commands](../README.md#development-and-tests). Set `VITE_API_BASE_URL` in the frontend environment to use a different API origin. The frontend also accepts `REACT_APP_API_BASE_URL`.

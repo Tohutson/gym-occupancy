@@ -1,41 +1,27 @@
-# Occupancy Analysis
+# Occupancy Calculations
 
-The application compares a current measurement with measurements from the same weekday and time.
+The app uses the configured facility time zone for local dates and times. The default is `America/New_York`.
 
-## Historical baseline
+## Whole-gym and floor charts
 
-The analysis uses these rules:
+For each elapsed five-minute point, the whole-gym chart uses the latest source reading at or before that point for each floor. The app uses zero for a closed floor if its reading is within the age limit. For an open floor, it uses a count within the age limit regardless of capacity. The total is unavailable if a floor has no reading or its reading exceeds the age limit.
 
-1. Use the configured source timezone.
-2. Divide each day into 30-minute buckets.
-3. Select measurements from the target weekday. The chart and visit windows use the request's local date.
-4. Use only readings before the start of the target date.
-5. Use the previous 56 days by default.
-6. Exclude measurements that show a closed facility.
-7. Require measurements from at least three different dates for each bucket.
+Forecasts use 30-minute points. The app takes one sample at each local time from each matching weekday before today. A whole-gym sample requires a complete total. A floor sample requires a reading within the age limit for that floor. Closed floors contribute zero to both forecasts.
 
-The result contains the mean count, the lower quartile, and the upper quartile for each bucket. The quartile range shows historical variability. The method does not fill a bucket that has insufficient data.
+The app calculates the mean if there are sufficient sample dates. The defaults are a lookback of 56 days and a minimum of three dates. The chart joins adjacent forecast points that have estimates.
 
-Set `OCCUPANCY_BASELINE_LOOKBACK` to change the lookback period. Set `OCCUPANCY_BASELINE_MINIMUM_DAYS` to change the minimum number of historical dates.
+## Individual facility API
 
-## Current comparison
+The [individual facility API](dashboard-api.md#individual-facility-api) groups open readings from matching weekdays into local 30-minute periods. It calculates a mean and two quartiles for each period with sufficient sample dates.
 
-For an open reading, the comparison targets the local date and time of the latest measurement. The comparison uses a typical spread. The typical spread is the largest of these values:
+The current comparison uses the period of the latest source reading. The comparison gives `INSUFFICIENT_DATA` if the latest reading is closed. It gives the same result if the number of sample dates is below the minimum.
 
-- Four people.
-- 15 percent of the historical mean.
-- The difference between the upper and lower quartiles.
+The comparison spread is the largest of four persons, 15% of the mean, and the difference between the two quartiles.
 
-The application uses these labels:
-
-| Condition | Label |
+| Difference from the mean | Comparison |
 | --- | --- |
-| The difference is inside one typical spread. | About normal |
-| The count is below the mean by more than one spread. | Quieter than usual |
-| The count is below the mean by at least two spreads. | Much quieter than usual |
-| The count is above the mean by more than one spread. | Busier than usual |
-| The count is above the mean by at least two spreads. | Much busier than usual |
+| At most one spread | About normal |
+| More than one spread and less than two | Quieter or busier than usual |
+| Two spreads or more | Much quieter or much busier than usual |
 
-The minimum spread prevents a small count difference from producing a strong label. The variability range prevents a common fluctuation from producing a strong label.
-
-The application returns `Not enough historical data` when the matching bucket has fewer than the configured number of historical dates. The application does not calculate an expected count in this condition.
+The API selects up to three 30-minute visit periods with the lowest expected counts. Each period starts at or after the request time. Each period also starts at or after 6 a.m. and ends at or before 11 p.m. If counts are equal, the API selects the period with the earlier start time. It returns the periods from earliest to latest.

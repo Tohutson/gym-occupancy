@@ -1,40 +1,30 @@
 # Dashboard
 
-The dashboard is a single-page React application. It uses the dashboard API and refreshes the selected facility every five minutes.
+## Overview
 
-## Information order
+**Whole gym** shows the measured total and the forecast from 6 a.m. to 11 p.m. in the facility time zone. The line has a break where data is unavailable.
 
-The page shows information in this order:
+**Right now** shows occupancy by floor in a diagram of the building. Floor 5 has one block each for **Lap Pool**, **Spa**, and **Open Swim**. Select a floor or aquatics area with a link to open its trend for the current local weekday.
 
-1. Current occupancy and capacity.
-2. Historical comparison and data freshness.
-3. Today's minimum, average, and peak occupancy.
-4. The selected occupancy time range.
-5. Quieter expected periods later today.
+| Display | Status |
+| --- | --- |
+| Green | Below 50% of capacity. |
+| Amber | From 50% to 74% of capacity. |
+| Red | At or above 75% of capacity. |
+| Gray | Closed. |
+| Stripes | The reading exceeds the age limit, or the capacity is unknown. |
+| Dark | No reading is available. |
 
-For open facilities with insufficient historical data, the page shows the API label. Closed facilities omit the live comparison. Today’s summary includes open readings since local midnight.
+The colors use the rounded capacity percentage. The dashboard sends a request for new data at five-minute intervals. If a request fails, the dashboard keeps the last chart and marks the live view unavailable. Select **Try again** to send the request again.
 
-## Chart behavior
+## Floor trends
 
-Use the range control to select Today, 24 hours, or 7 days.
+1. Open **Floor trends**.
+2. Select a **Floor or area**.
+3. Select a **Day of week**.
 
-The Today chart spans 6 a.m. to 11 p.m. in the source timezone. The [campus recreation schedule](https://www.studentaffairs.pitt.edu/campus-recreation/campus-recreation-hours) lists actual facility hours. The chart shows these series:
+The chart shows the forecast for the selected floor or area and weekday. Each aquatics area has its own trend. A **Floor 5** trend is also available if the source reports that ID or the ID is in the configuration.
 
-- The measured occupancy line with one visible marker per stored measurement.
-- The typical weekday line.
-- The historical lower-to-upper quartile range.
+The URL contains the selected floor and weekday. Use the URL to share the view. If the number of sample dates is below the minimum, the dashboard shows a message without a forecast.
 
-The 24-hour and 7-day views show measured occupancy only. The measured series includes raw readings recorded while closed. The chart inserts a break when two measurements are more than 75 minutes apart. The break prevents the chart from representing missing data as a continuous measurement.
-
-The backend selects upcoming visit windows from the historical baseline for the local weekday. The frontend refreshes those results with the dashboard.
-
-## Local development
-
-The React development server proxies `/api` requests to `http://localhost:8080`.
-
-1. Start the Spring Boot application.
-2. Run `npm install` in `frontend`.
-3. Run `npm start` in `frontend`.
-4. Open `http://localhost:3000`.
-
-Set `REACT_APP_API_BASE_URL` only when the frontend and API use different origins. Use the same origin in production when possible.
+Select **Facility hours** for operating hours. See [occupancy calculations](occupancy-analysis.md) for the forecast rules.

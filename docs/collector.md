@@ -1,56 +1,38 @@
 # Occupancy Collector
 
-The collector requests measurements from one upstream occupancy endpoint. The collector stores valid measurements in PostgreSQL.
+The collector sends an HTTP request to the occupancy endpoint. It uses `locationName` as the facility ID and converts source times to UTC.
 
-## Runtime sequence
+The collector validates the readings and stores them in one database transaction. A count of zero is permitted. The facility ID and source time together identify a unique reading.
 
-1. The scheduler waits for `occupancy.initial-delay`.
-2. The HTTP client requests the configured endpoint.
-3. The client makes one bounded request. A failure waits for the next scheduled collection.
-4. The collector validates each facility response.
-5. The collector converts the source timestamp to a UTC instant.
-6. The collector writes the response in one database transaction.
-7. The unique facility and source timestamp key rejects duplicate measurements.
+The scheduler waits 30 seconds by default before the first collection. After each collection ends, it waits for the configured interval. After a restart, it uses the last stored collection time to keep the same minimum interval.
 
-A failed request does not create a measurement. A valid zero count creates a measurement with `last_count` set to `0`.
+If an HTTP request fails, the collector adds no readings. The next request occurs at the next scheduled time. At 03:00 UTC each day, the cleanup task deletes readings with collection times before the retention limit.
 
-The scheduler logs one information message after a successful collection. The scheduler logs one warning after a failed collection. A failed collection does not stop the next scheduled run.
+## Configuration
 
-## Required configuration
-
-Set these environment variables before you start the application:
-
-| Variable | Purpose |
-| --- | --- |
-| `OCCUPANCY_API_URL` | Sets the complete upstream endpoint URL. |
-| `DATABASE_URL` | Sets the PostgreSQL JDBC URL. |
-| `DB_USERNAME` | Sets the PostgreSQL user. |
-| `DB_PASSWORD` | Sets the PostgreSQL password. |
-
-Do not commit the upstream API key or the database password.
-
-## Optional configuration
-
-| Variable | Default | Purpose |
+| Environment variable | Default | Function |
 | --- | --- | --- |
-| `OCCUPANCY_SOURCE_ZONE` | `America/New_York` | Interprets a source timestamp that has no UTC offset. |
-| `OCCUPANCY_CONNECT_TIMEOUT` | `5s` | Limits the TCP connection wait. |
-| `OCCUPANCY_READ_TIMEOUT` | `10s` | Limits the response wait. |
-| `OCCUPANCY_POLL_DELAY` | `5m` | Sets the delay after one collection completes. Values below five minutes are rejected at startup. |
-| `OCCUPANCY_RETENTION` | `730d` | Sets the measurement retention period. |
+| `OCCUPANCY_API_URL` | Required | Full source endpoint URL. |
+| `OCCUPANCY_SOURCE_ZONE` | `America/New_York` | Time zone for source times without an offset and for dashboard dates. |
+| `OCCUPANCY_CONNECT_TIMEOUT` | `5s` | Connection time limit. |
+| `OCCUPANCY_READ_TIMEOUT` | `10s` | Response read time limit. |
+| `OCCUPANCY_INITIAL_DELAY` | `30s` | Interval before the first collection. |
+| `OCCUPANCY_POLL_DELAY` | `5m` | Interval after a collection ends. The minimum is five minutes. |
+| `OCCUPANCY_RETENTION` | `730d` | Time to keep readings. |
+| `OCCUPANCY_STALE_AFTER` | `30m` | Maximum age of a current reading. See [health checks](health.md) for the readiness rule. |
+| `OCCUPANCY_BASELINE_LOOKBACK` | `56d` | Period for historical samples. |
+| `OCCUPANCY_BASELINE_MINIMUM_DAYS` | `3` | Minimum number of dates for an estimate. |
+| `OCCUPANCY_GYM_FLOOR_IDS` | Empty | Comma-separated IDs for the whole-gym total. See the [floor selection rules](dashboard-api.md#floor-selection). |
 
-Use duration values that Spring Boot can parse. Examples are `30s`, `5m`, and `2h`.
+Use Spring Boot time values such as `30s`, `5m`, and `2h`.
 
-The scheduler uses a fixed delay, so executions do not overlap. It also checks the latest successful collection time before calling the upstream service, preventing a quick application restart from producing a duplicate request burst.
+For Compose, use the variables in [`.env.example`](../.env.example). Add other overrides to the `app` service environment in [`compose.yaml`](../compose.yaml).
 
-## Database migrations
+To start the app with Java, set `DB_PASSWORD`. Set `DATABASE_URL` and `DB_USERNAME` if the defaults are different from your database configuration.
 
-Flyway applies the SQL migrations during application startup. Hibernate validates the mapped schema. Hibernate does not create or update the production schema.
+| Variable | Default |
+| --- | --- |
+| `DATABASE_URL` | `jdbc:postgresql://localhost:5432/gym_occupancy` |
+| `DB_USERNAME` | `gym_occupancy` |
 
-The first migration adds these indexes:
-
-- A unique index on `facility_id` and `last_updated_date_and_time`.
-- A query index on `facility_id` and `recorded_at`.
-- A retention index on `recorded_at`.
-
-The migration interprets existing timestamps without a UTC offset as `America/New_York` time. Set `OCCUPANCY_SOURCE_ZONE` for new source measurements. Review the migration before you apply it if the existing database used a different timezone.
+Keep database passwords and occupancy endpoint credentials out of version control.

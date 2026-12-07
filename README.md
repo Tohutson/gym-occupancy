@@ -1,89 +1,52 @@
 # Gym Occupancy Tracker
 
-Gym Occupancy Tracker collects facility occupancy measurements and shows them in a single-page dashboard. The dashboard compares the current count with the same weekday and time in recent history.
+Gym Occupancy Tracker collects occupancy counts for the University of Pittsburgh Recreation and Wellness Center. The dashboard shows whole-gym occupancy, the status of each floor, and trends by floor and weekday.
 
-## Features
+## Start the app
 
-- Collects occupancy data on a configurable schedule.
-- Polls the upstream service on a bounded five-minute schedule.
-- Stores UTC timestamps and rejects duplicate measurements.
-- Compares the current count with a same-weekday 30-minute baseline.
-- Shows measured occupancy, a typical curve, and a historical quartile range.
-- Suggests lower-occupancy periods later in the day.
-- Reports application, database, and data freshness health.
-- Runs as one application container and one PostgreSQL container.
+Install Docker Engine and Docker Compose v2. Open a terminal in the repository directory.
 
-## Architecture
-
-The production application uses these components:
-
-```text
-Occupancy endpoint -> Spring collector -> PostgreSQL
-                              |
-Browser <- React static files <- Spring dashboard API
-```
-
-The Docker image builds the React application and includes the result in the Spring Boot JAR. The browser and API use the same origin.
-
-## Requirements
-
-For the container deployment, install these tools:
-
-- Docker Engine.
-- Docker Compose v2.
-
-For local development, install Java 25 LTS (Eclipse Temurin 25.0.5.1 or a later Java 25 security update) and Node.js 22.
-
-## Start with Docker Compose
-
-1. Copy `.env.example` to `.env`.
-2. Set `POSTGRES_PASSWORD` to a long random value.
-3. Set `OCCUPANCY_API_URL` to the complete upstream endpoint URL.
+1. Run `cp .env.example .env`.
+2. Set `POSTGRES_PASSWORD` in `.env` to a long, random password.
+3. Set `OCCUPANCY_API_URL` in `.env` to the full occupancy endpoint URL.
 4. Run `docker compose up --build -d`.
-5. Run `docker compose ps`.
-6. Open `http://localhost:8080`.
-7. Run `curl http://localhost:8080/actuator/health/readiness`.
+5. Open `http://localhost:8080`.
 
-The readiness endpoint returns `DOWN` until the collector stores its first valid measurement.
+Use `APP_PORT` in `.env` to change the host port. See [health checks](docs/health.md) for the readiness status.
 
-## Stop the application
+To stop the app, run `docker compose down`. This command keeps the database volume.
 
-Run this command:
+## Development and tests
 
-```bash
-docker compose down
-```
+Use Java 25 LTS and the Maven wrapper for the backend. Use one of these Node.js versions.
 
-This command keeps the PostgreSQL volume. Do not add `--volumes` unless you want to delete all stored measurements.
+- Version 22.22.2 through the end of the 22 series.
+- Version 24.15.0 through the end of the 24 series.
+- Version 26 or higher.
 
-## Test and build
+Run the backend tests.
 
-Run the backend tests:
-
-```bash
+```sh
 ./mvnw test
 ```
 
-Run the frontend tests and build:
+Install the frontend dependencies. Run the frontend tests. Build the frontend.
 
-```bash
-npm --prefix frontend test -- --watchAll=false
+```sh
+npm --prefix frontend ci
+npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
-Build the production image:
-
-```bash
-docker compose build
-```
+For frontend development, run `npm --prefix frontend run dev`. Open `http://localhost:3000`. Vite sends API requests to `http://localhost:8080` by default.
 
 ## Documentation
 
-- [Collector configuration](docs/collector.md)
-- [Occupancy analysis](docs/occupancy-analysis.md)
-- [Dashboard API](docs/dashboard-api.md)
-- [Dashboard behavior](docs/dashboard.md)
+- [Use the dashboard](docs/dashboard.md)
+- [Configure the collector](docs/collector.md)
+- [Use the dashboard API](docs/dashboard-api.md)
+- [Occupancy calculations](docs/occupancy-analysis.md)
+- [Application structure](docs/architecture.md)
 - [Health checks](docs/health.md)
-- [Linux operations](docs/linux-deployment.md)
-- [Cloudflare Tunnel](docs/cloudflare-tunnel.md)
-- [Architecture](docs/architecture.md)
+- [Operate the app on Linux](docs/linux-deployment.md)
+- [Publish the app with Cloudflare Tunnel](docs/cloudflare-tunnel.md)

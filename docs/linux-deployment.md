@@ -1,95 +1,83 @@
-# Linux Deployment
+# Linux Operations
 
-## Prerequisites
+Complete the [Compose setup](../README.md#start-the-app) on a Linux server. The server needs outbound HTTPS for image downloads and access to the occupancy endpoint.
 
-- Use a Linux server with Docker Engine and Docker Compose v2.
-- Allow outbound HTTPS traffic for the occupancy endpoint.
-- Allow outbound PostgreSQL image and application image downloads during the build.
-- Keep port `8080` closed on the public firewall.
+Compose publishes the app on `127.0.0.1` only. For remote access, use a local reverse proxy or [Cloudflare Tunnel](cloudflare-tunnel.md).
 
-The Compose file binds the application to `127.0.0.1` only. A local reverse proxy or Cloudflare Tunnel can reach this address.
+## Update the app
 
-## Install the application
+Use the existing repository directory and Compose project. Make sure that the branch is `main` and that `git status --short` gives no output.
 
-1. Clone the repository on the server.
-2. Change to the repository directory.
-3. Copy `.env.example` to `.env`.
-4. Set `POSTGRES_PASSWORD`.
-5. Set `OCCUPANCY_API_URL`.
-6. Run `docker compose up --build -d`.
-7. Run `docker compose ps`.
-8. Run `curl http://127.0.0.1:8080/actuator/health/liveness`.
-9. Wait for one successful collection.
-10. Run `curl http://127.0.0.1:8080/actuator/health/readiness`.
+1. Make a [database backup](#back-up-the-database).
+2. Tag the image from the current app container for rollback.
 
-The liveness response must be `UP`. The readiness response becomes `UP` after PostgreSQL is available and a recent measurement exists.
-
-## Update the application
-
-1. Run `git pull --ff-only`.
-2. Run `docker compose build --pull`.
-3. Run `docker compose up -d`.
-4. Run `docker compose ps`.
-5. Check the readiness endpoint.
-
-Docker Compose replaces the application container. The named PostgreSQL volume remains attached.
-
-## View logs
-
-Run this command:
-
-```bash
-docker compose logs --tail=200 app
-```
-
-Follow new log messages with this command:
-
-```bash
-docker compose logs --follow app
-```
-
-Normal collection creates one information message. A failed collection creates one warning message.
-
-## Back up PostgreSQL
-
-1. Create a directory that is not inside the repository.
-2. Run this command:
-
-   ```bash
-   docker compose exec -T database pg_dump -U gym_occupancy -d gym_occupancy -Fc > gym-occupancy.dump
+   ```sh
+   rollback_image="gym-occupancy-rollback:$(date -u +%Y%m%dT%H%M%SZ)"
+   docker image tag "$(docker inspect --format '{{.Image}}' "$(docker compose ps -q app)")" "$rollback_image"
+   printf '%s\n' "$rollback_image"
    ```
 
-3. Copy `gym-occupancy.dump` to a second storage system.
-4. Test the backup in a separate PostgreSQL database.
+3. Record the tag.
+4. Run the update commands.
 
-## Restore PostgreSQL
+   ```sh
+   git pull --ff-only origin main &&
+     docker compose config --quiet &&
+     docker compose build --pull app &&
+     docker compose up -d --no-deps --no-build --pull never --wait --wait-timeout 180 app
+   ```
 
-Warning: A restore changes database contents. Stop the application before the restore.
+5. Open the dashboard.
+6. Make sure that [readiness](health.md) returns `UP`.
+
+The app continues to run during the build. Replacing its container can cause a short interruption. The database container continues to run.
+
+## Roll back the app
+
+For an app failure with an intact database, use the saved image. Set `rollback_image` to the tag from the update procedure. Run these commands from the repository directory.
+
+```sh
+rollback_file=$(mktemp)
+printf 'services:\n  app:\n    image: %s\n' "$rollback_image" > "$rollback_file"
+docker compose -f compose.yaml -f "$rollback_file" up -d --no-deps --no-build --pull never --force-recreate app
+```
+
+Make sure that [readiness](health.md) returns `UP`. Keep the database backup for data recovery.
+
+## Back up the database
+
+Run this command from the repository directory. Use a new file name for each backup. The example writes the dump to the parent directory.
+
+```sh
+docker compose exec -T database pg_dump -U gym_occupancy -d gym_occupancy -Fc > ../gym-occupancy.dump
+```
+
+Keep a copy on a different storage system. Do a test restore in a different database.
+
+## Restore the database
+
+The restore replaces the database objects and data that are in the dump.
 
 1. Run `docker compose stop app`.
-2. Make a backup of the current database.
-3. Run this command:
+2. Make a backup of the current database in a different file.
+3. Run the restore from the repository directory.
 
-   ```bash
-   docker compose exec -T database pg_restore --clean --if-exists -U gym_occupancy -d gym_occupancy < gym-occupancy.dump
+   ```sh
+   docker compose exec -T database pg_restore --single-transaction --clean --if-exists -U gym_occupancy -d gym_occupancy < ../gym-occupancy.dump
    ```
 
-4. Run `docker compose start app`.
-5. Check the readiness endpoint.
+4. After the restore succeeds, run `docker compose start app`.
+5. Make sure that the [readiness endpoint](health.md) returns `UP`.
 
-## Troubleshooting
+## Find the cause of a failure
 
-### The application container is unhealthy
+Run these commands. Change `8080` if you set a different `APP_PORT`.
 
-1. Run `docker compose logs --tail=200 app`.
-2. Check `OCCUPANCY_API_URL` in `.env`.
-3. Check the upstream endpoint from the server.
-4. Run `docker compose exec app curl --fail http://localhost:8080/actuator/health/readiness`.
-5. Inspect the `db` and `occupancyData` components in the response.
+```sh
+docker compose ps
+curl -i http://127.0.0.1:8080/actuator/health/liveness
+curl -i http://127.0.0.1:8080/actuator/health/readiness
+docker compose logs --tail=200 app database
+```
 
-### PostgreSQL is unhealthy
-
-1. Run `docker compose logs --tail=200 database`.
-2. Check available disk space.
-3. Check `POSTGRES_PASSWORD` in `.env`.
-4. Do not delete the PostgreSQL volume during troubleshooting.
+If collection fails, make sure that `OCCUPANCY_API_URL` in `.env` is correct. Make sure that the server can connect to the endpoint. If PostgreSQL fails, make sure that the server has available disk space.
