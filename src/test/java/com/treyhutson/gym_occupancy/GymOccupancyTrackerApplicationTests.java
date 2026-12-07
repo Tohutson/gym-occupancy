@@ -7,17 +7,20 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "OCCUPANCY_GYM_FLOOR_IDS=RWC Floor 2,RWC Floor 3")
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
 class GymOccupancyTrackerApplicationTests {
@@ -26,6 +29,9 @@ class GymOccupancyTrackerApplicationTests {
 
 	@Autowired
 	private FacilityCountRepository repository;
+
+	@MockitoBean
+	private Clock clock;
 
 	@Test
 	void contextLoads() {
@@ -68,6 +74,44 @@ class GymOccupancyTrackerApplicationTests {
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value("test-gym"))
                 .andExpect(jsonPath("$[0].locationName").value("Newest"));
+    }
+
+    @Test
+    @Transactional
+    void servesTheGymOverviewAndWeekdayTrendsWithTheConfiguredFloorRoster() throws Exception {
+        Instant now = Instant.parse("2026-08-24T10:05:00Z");
+        when(clock.instant()).thenReturn(now);
+        FacilityCount current = measurement("RWC Floor 2", "2026-08-24T10:00:00Z", now);
+        current.setFacilityId("RWC Floor 2");
+        current.setTotalCapacity(80);
+        current.setLastCount(40);
+        FacilityCount future = measurement("RWC Floor 2", "2026-08-24T10:06:00Z", now);
+        future.setFacilityId("RWC Floor 2");
+        future.setLastCount(60);
+        repository.saveAllAndFlush(List.of(current, future));
+
+        mockMvc.perform(get("/api/dashboard/gym"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.chartStart").value("2026-08-24T10:00:00Z"))
+                .andExpect(jsonPath("$.floors[0].facilityId").value("RWC Floor 2"))
+                .andExpect(jsonPath("$.floors[0].percentOfCapacity").value(50.0))
+                .andExpect(jsonPath("$.floors[1].status").value("MISSING"))
+                .andExpect(jsonPath("$.measured.length()").value(2))
+                .andExpect(jsonPath("$.measured[0].unavailableFloorIds[0]").value("RWC Floor 3"));
+
+        mockMvc.perform(get("/api/dashboard/gym/floor-trend")
+                        .param("facilityId", "RWC Floor 3").param("weekday", "sunday"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.weekday").value("SUNDAY"))
+                .andExpect(jsonPath("$.predicted.length()").value(35))
+                .andExpect(jsonPath("$.predicted[0].sampleDays").value(0));
+
+        mockMvc.perform(get("/api/dashboard/gym/floor-trend")
+                        .param("facilityId", "RWC Floor 3").param("weekday", "weekend"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/dashboard/gym/floor-trend")
+                        .param("facilityId", "unknown").param("weekday", "sunday"))
+                .andExpect(status().isNotFound());
     }
 
     private FacilityCount measurement(String name, String measuredAt, Instant recordedAt) {

@@ -70,6 +70,30 @@ public interface FacilityCountRepository extends JpaRepository<FacilityCount, Lo
             Pageable pageable
     );
 
+    @Query("""
+            SELECT fc FROM FacilityCount fc
+            WHERE fc.facilityId IN :floorIds
+              AND fc.lastUpdatedDateAndTime BETWEEN :start AND :end
+            ORDER BY fc.lastUpdatedDateAndTime
+            """)
+    List<FacilityCount> findFloorReadings(
+            @Param("floorIds") List<String> floorIds,
+            @Param("start") Instant start,
+            @Param("end") Instant end
+    );
+
+    @Query(value = """
+            SELECT fc.*
+            FROM facility_counts fc
+            JOIN (
+                SELECT facility_id, MAX(last_updated_date_and_time) AS measured_at
+                FROM facility_counts
+                WHERE last_updated_date_and_time <= :at
+                GROUP BY facility_id
+            ) latest ON latest.facility_id = fc.facility_id AND latest.measured_at = fc.last_updated_date_and_time
+            """, nativeQuery = true)
+    List<FacilityCount> findLatestPerFacilityAt(@Param("at") Instant at);
+
     @Query("SELECT fc FROM FacilityCount fc WHERE fc.facilityId = :facilityId ORDER BY fc.lastUpdatedDateAndTime DESC")
     List<FacilityCount> findLatestForFacility(@Param("facilityId") String facilityId, Pageable pageable);
 
