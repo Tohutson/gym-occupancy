@@ -21,8 +21,11 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -60,12 +63,14 @@ public class GymDashboardService {
                 .distinct()
                 .toList();
         ChartBounds chart = chartBounds(today);
+        List<String> displayIds = Stream.concat(floorIds.stream(), AQUATICS_IDS.stream()).distinct().toList();
+        var history = historicalSamples(displayIds, today, today.getDayOfWeek());
 
         return new GymOverview(now, properties.getSourceZone().getId(), chart.start(), chart.end(),
-                Stream.concat(floorIds.stream(), AQUATICS_IDS.stream())
-                        .distinct().map(id -> floorOccupancy(id, latest.get(id), now)).toList(),
-                sampleDay(totalIds, today, now, MEASURED_INTERVAL),
-                predict(totalIds, today, today.getDayOfWeek(), today));
+                properties.getBaselineMinimumDays(),
+                displayIds.stream().map(id -> floorOccupancy(id, latest.get(id), now, history.weekday().get(id))).toList(),
+                measuredPoints(totalIds, today, now),
+                predict(totalIds, today, history.byTime()));
     }
 
     public FloorTrend floorTrend(String facilityId, DayOfWeek weekday) {
@@ -78,7 +83,8 @@ public class GymDashboardService {
         ChartBounds chart = chartBounds(chartDate);
 
         return new FloorTrend(facilityId, weekday, properties.getSourceZone().getId(), chart.start(), chart.end(),
-                predict(List.of(facilityId), today, weekday, chartDate));
+                predict(List.of(facilityId), chartDate,
+                        historicalSamples(List.of(facilityId), today, weekday).byTime()));
     }
 
     private Map<String, FacilityCount> latestReadings(Instant now) {
@@ -106,27 +112,30 @@ public class GymDashboardService {
         return AQUATICS_IDS.contains(id) ? 5 : Integer.parseInt(id.substring(id.lastIndexOf(' ') + 1));
     }
 
-    private FloorOccupancy floorOccupancy(String id, FacilityCount reading, Instant now) {
+    private FloorOccupancy floorOccupancy(String id, FacilityCount reading, Instant now,
+                                          WeekdayCounts weekday) {
         if (reading == null) {
-            return new FloorOccupancy(id, id, FloorStatus.MISSING, null, null, null, null);
+            return new FloorOccupancy(id, id, FloorStatus.MISSING, null, null, null, null, null);
         }
         String name = reading.getLocationName();
         int capacity = reading.getTotalCapacity();
         Instant measuredAt = reading.getLastUpdatedDateAndTime();
         if (!isFresh(reading, now)) {
-            return new FloorOccupancy(id, name, FloorStatus.STALE, null, capacity, null, measuredAt);
+            return new FloorOccupancy(id, name, FloorStatus.STALE, null, capacity, null, measuredAt, null);
         }
         if (reading.isClosed()) {
-            return new FloorOccupancy(id, name, FloorStatus.CLOSED, 0, capacity, null, measuredAt);
+            return new FloorOccupancy(id, name, FloorStatus.CLOSED, 0, capacity, null, measuredAt, null);
         }
         int count = reading.getLastCount();
+        Double weekdayAverage = weekday != null && hasEnoughDays(weekday.days)
+                ? (double) weekday.total / weekday.readings : null;
         if (capacity <= 0) {
-            return new FloorOccupancy(id, name, FloorStatus.UNKNOWN_CAPACITY, count, capacity, null, measuredAt);
+            return new FloorOccupancy(id, name, FloorStatus.UNKNOWN_CAPACITY, count, capacity, null, measuredAt, weekdayAverage);
         }
-        return new FloorOccupancy(id, name, FloorStatus.OPEN, count, capacity, count * 100.0 / capacity, measuredAt);
+        return new FloorOccupancy(id, name, FloorStatus.OPEN, count, capacity, count * 100.0 / capacity, measuredAt, weekdayAverage);
     }
 
-    private List<MeasuredPoint> sampleDay(List<String> floorIds, LocalDate date, Instant asOf, Duration interval) {
+    private List<MeasuredPoint> measuredPoints(List<String> floorIds, LocalDate date, Instant asOf) {
         ChartBounds chart = chartBounds(date);
         if (floorIds.isEmpty() || asOf.isBefore(chart.start())) {
             return List.of();
@@ -138,17 +147,23 @@ public class GymDashboardService {
             start = midnight;
         }
         List<FacilityCount> readings = repository.findFloorReadings(floorIds, start, end);
-        Map<String, FacilityCount> latestByFloor = new HashMap<>();
         List<MeasuredPoint> points = new ArrayList<>();
+        sampleReadings(readings, chart.start(), end, MEASURED_INTERVAL,
+                (time, latest) -> points.add(totalAt(time, floorIds, latest)));
+        return List.copyOf(points);
+    }
+
+    private void sampleReadings(List<FacilityCount> readings, Instant start, Instant end, Duration interval,
+                                BiConsumer<Instant, Map<String, FacilityCount>> sample) {
+        Map<String, FacilityCount> latestByFloor = new HashMap<>();
         int nextReading = 0;
-        for (Instant time = chart.start(); !time.isAfter(end); time = time.plus(interval)) {
+        for (Instant time = start; !time.isAfter(end); time = time.plus(interval)) {
             while (nextReading < readings.size() && !readings.get(nextReading).getLastUpdatedDateAndTime().isAfter(time)) {
                 FacilityCount reading = readings.get(nextReading++);
                 latestByFloor.put(reading.getFacilityId(), reading);
             }
-            points.add(totalAt(time, floorIds, latestByFloor));
+            sample.accept(time, latestByFloor);
         }
-        return List.copyOf(points);
     }
 
     private MeasuredPoint totalAt(Instant time, List<String> floorIds, Map<String, FacilityCount> latest) {
@@ -165,38 +180,106 @@ public class GymDashboardService {
         return new MeasuredPoint(time, unavailable.isEmpty() ? total : null, List.copyOf(unavailable));
     }
 
-    private List<PredictedPoint> predict(List<String> floorIds, LocalDate today, DayOfWeek weekday, LocalDate chartDate) {
+    private HistoricalData historicalSamples(List<String> floorIds, LocalDate today, DayOfWeek weekday) {
+        Map<LocalTime, Map<String, HistoricalCounts>> history = new HashMap<>();
+        Map<String, WeekdayCounts> weekdayCounts = new HashMap<>();
+        var zone = properties.getSourceZone();
+        Instant historyStart = today.atStartOfDay(zone).toInstant().minus(properties.getBaselineLookback());
+        for (LocalDate date = today.with(TemporalAdjusters.previous(weekday));
+             date.plusDays(1).atStartOfDay(zone).toInstant().isAfter(historyStart);
+             date = date.minusWeeks(1)) {
+            ChartBounds chart = chartBounds(date);
+            Instant midnight = date.atStartOfDay(zone).toInstant();
+            Instant nextMidnight = date.plusDays(1).atStartOfDay(zone).toInstant();
+            List<FacilityCount> readings = repository.findFloorReadings(floorIds, midnight, nextMidnight);
+            addWeekdayReadings(readings, historyStart, nextMidnight, weekdayCounts);
+
+            sampleReadings(readings, chart.start(), chart.end(), PREDICTED_INTERVAL, (time, latest) -> {
+                if (!time.isBefore(historyStart)) {
+                    LocalTime localTime = time.atZone(zone).toLocalTime();
+                    var samples = history.computeIfAbsent(localTime, ignored -> new HashMap<>());
+                    latest.forEach((id, reading) -> {
+                        if (isFresh(reading, time)) {
+                            samples.computeIfAbsent(id, ignored -> new HistoricalCounts()).add(reading);
+                        }
+                    });
+                }
+            });
+        }
+        return new HistoricalData(history, weekdayCounts);
+    }
+
+    private void addWeekdayReadings(List<FacilityCount> readings, Instant historyStart, Instant nextMidnight,
+                                    Map<String, WeekdayCounts> weekdayCounts) {
+        Set<String> reported = new HashSet<>();
+        for (FacilityCount reading : readings) {
+            Instant time = reading.getLastUpdatedDateAndTime();
+            if (reading.isClosed() || time.isBefore(historyStart) || !time.isBefore(nextMidnight)) {
+                continue;
+            }
+            String id = reading.getFacilityId();
+            WeekdayCounts counts = weekdayCounts.computeIfAbsent(id, ignored -> new WeekdayCounts());
+            counts.total += reading.getLastCount();
+            counts.readings++;
+            if (reported.add(id)) {
+                counts.days++;
+            }
+        }
+    }
+
+    private List<PredictedPoint> predict(List<String> floorIds, LocalDate chartDate,
+                                         Map<LocalTime, Map<String, HistoricalCounts>> history) {
         if (floorIds.isEmpty()) {
             return List.of();
         }
-        Map<LocalTime, Map<LocalDate, Long>> totalsByTime = new HashMap<>();
-        Instant historyStart = today.atStartOfDay(properties.getSourceZone()).toInstant()
-                .minus(properties.getBaselineLookback());
-        for (LocalDate date = today.with(TemporalAdjusters.previous(weekday));
-             !chartBounds(date).end().isBefore(historyStart);
-             date = date.minusWeeks(1)) {
-            for (MeasuredPoint point : sampleDay(floorIds, date, chartBounds(date).end(), PREDICTED_INTERVAL)) {
-                if (point.totalCount() != null && !point.time().isBefore(historyStart)) {
-                    LocalTime time = point.time().atZone(properties.getSourceZone()).toLocalTime();
-                    totalsByTime.computeIfAbsent(time, ignored -> new HashMap<>())
-                            .putIfAbsent(date, point.totalCount());
-                }
-            }
-        }
-
         ChartBounds chart = chartBounds(chartDate);
         List<PredictedPoint> points = new ArrayList<>();
         for (Instant time = chart.start(); !time.isAfter(chart.end()); time = time.plus(PREDICTED_INTERVAL)) {
             LocalTime localTime = time.atZone(properties.getSourceZone()).toLocalTime();
-            Map<LocalDate, Long> samples = totalsByTime.getOrDefault(localTime, Map.of());
-            Double average = null;
-            if (!samples.isEmpty() && samples.size() >= properties.getBaselineMinimumDays()) {
-                average = samples.values().stream().mapToLong(Long::longValue).average().orElseThrow();
+            var samples = history.getOrDefault(localTime, Map.of());
+            List<String> insufficient = new ArrayList<>();
+            double total = 0;
+            int sampleDays = Integer.MAX_VALUE;
+            for (String id : floorIds) {
+                HistoricalCounts counts = samples.get(id);
+                int days = counts == null ? 0 : counts.days;
+                sampleDays = Math.min(sampleDays, days);
+                if (hasEnoughDays(days)) {
+                    total += (double) counts.total / days;
+                } else {
+                    insufficient.add(id);
+                }
             }
-            points.add(new PredictedPoint(time, average, samples.size()));
+            points.add(new PredictedPoint(time, insufficient.isEmpty() ? total : null, sampleDays,
+                    List.copyOf(insufficient)));
         }
         return List.copyOf(points);
     }
+
+    private boolean hasEnoughDays(int days) {
+        return days > 0 && days >= properties.getBaselineMinimumDays();
+    }
+
+    private static final class HistoricalCounts {
+        private long total;
+        private int days;
+
+        private void add(FacilityCount reading) {
+            days++;
+            if (!reading.isClosed()) {
+                total += reading.getLastCount();
+            }
+        }
+    }
+
+    private static final class WeekdayCounts {
+        private long total;
+        private long readings;
+        private int days;
+    }
+
+    private record HistoricalData(Map<LocalTime, Map<String, HistoricalCounts>> byTime,
+                                  Map<String, WeekdayCounts> weekday) {}
 
     private boolean isFresh(FacilityCount reading, Instant time) {
         Duration age = Duration.between(reading.getLastUpdatedDateAndTime(), time);

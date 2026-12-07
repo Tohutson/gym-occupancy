@@ -12,11 +12,12 @@ GET /api/dashboard/gym
 | --- | --- |
 | `generatedAt` | Request time. |
 | `chartStart`, `chartEnd` | 6 a.m. and 11 p.m. on the current local date. |
+| `minimumSampleDays` | Minimum number of past dates that each floor needs for an estimate. |
 | `measured` | `time`, `totalCount`, and `unavailableFloorIds` for each elapsed five-minute point. If a floor count is unavailable, the total is null. |
-| `predicted` | `time`, `expectedCount`, and `sampleDays` for each 30-minute point. The estimate is null if the number of sample dates is below the minimum. |
+| `predicted` | `time`, `expectedCount`, `sampleDays`, and `insufficientFloorIds` for each 30-minute point. The sample count is the lowest number of dates among the floors. The estimate is null if any floor has too few dates. |
 | `floors` | Latest status for each floor or aquatics area in display sequence. |
 
-Each floor has `facilityId`, `name`, `status`, `count`, `capacity`, `percentOfCapacity`, and `measuredAt`. The `measuredAt` field gives the source time.
+Each floor has `facilityId`, `name`, `status`, `count`, `capacity`, `percentOfCapacity`, `measuredAt`, and `weekdayAverage`. The `measuredAt` field gives the source time. The `weekdayAverage` field gives the mean of open readings across past matching weekdays. It is null if the latest reading is unavailable or closed, or if there are too few sample dates.
 
 | Status | Meaning |
 | --- | --- |

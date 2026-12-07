@@ -144,15 +144,14 @@ class GymDashboardServiceTest {
     }
 
     @Test
-    void predictsFromCompleteTotalsOnDistinctPreviousMatchingDays() {
+    void sumsFloorForecastsWithDifferentMatchingDates() {
         history.addAll(List.of(
                 reading(FLOOR_2, "2026-08-03T10:00:00Z", 10, false),
                 reading(FLOOR_3, "2026-08-03T10:00:00Z", 40, false),
                 reading(FLOOR_2, "2026-08-10T10:00:00Z", 20, false),
                 reading(FLOOR_3, "2026-08-10T10:00:00Z", 99, true),
-                reading(FLOOR_2, "2026-08-17T10:00:00Z", 30, false),
                 reading(FLOOR_3, "2026-08-17T10:00:00Z", 50, false),
-                reading(FLOOR_2, "2026-07-27T10:00:00Z", 100, false),
+                reading(FLOOR_2, "2026-07-27T10:00:00Z", 60, false),
                 reading(FLOOR_2, "2026-08-24T10:00:00Z", 100, false),
                 reading(FLOOR_3, "2026-08-24T10:00:00Z", 100, false),
                 reading(FLOOR_2, "2026-08-04T10:00:00Z", 90, false),
@@ -161,9 +160,48 @@ class GymDashboardServiceTest {
         var predicted = service.overview().predicted();
 
         assertEquals(35, predicted.size());
-        assertEquals(new GymOverview.PredictedPoint(Instant.parse("2026-08-24T10:00:00Z"), 50.0, 3),
+        assertEquals(new GymOverview.PredictedPoint(Instant.parse("2026-08-24T10:00:00Z"), 60.0, 3, List.of()),
                 predicted.getFirst());
         assertNull(predicted.get(2).expectedCount());
+    }
+
+    @Test
+    void reportsTheFloorThatPreventsAWholeGymForecast() {
+        for (String time : List.of("2026-08-03T10:00:00Z", "2026-08-10T10:00:00Z", "2026-08-17T10:00:00Z")) {
+            history.add(reading(FLOOR_2, time, 10, false));
+        }
+        history.add(reading(FLOOR_3, "2026-08-03T10:00:00Z", 20, false));
+
+        GymOverview result = service.overview();
+        var first = result.predicted().getFirst();
+
+        assertEquals(3, result.minimumSampleDays());
+        assertNull(first.expectedCount());
+        assertEquals(1, first.sampleDays());
+        assertEquals(List.of(FLOOR_3), first.insufficientFloorIds());
+    }
+
+    @Test
+    void comparesLiveCountsWithOpenReadingsAcrossTheWholeWeekday() {
+        when(repository.findLatestPerFacilityAt(NOW)).thenReturn(List.of(
+                reading(FLOOR_2, "2026-08-24T10:40:00Z", 35, false, 0),
+                reading(FLOOR_3, "2026-08-24T10:40:00Z", 40, false)));
+        history.addAll(List.of(
+                reading(FLOOR_2, "2026-08-03T08:00:00Z", 10, false),
+                reading(FLOOR_2, "2026-08-03T10:30:00Z", 20, false),
+                reading(FLOOR_2, "2026-08-04T04:00:00Z", 100, false),
+                reading(FLOOR_2, "2026-08-10T17:00:00Z", 30, false),
+                reading(FLOOR_2, "2026-08-10T18:00:00Z", 99, true),
+                reading(FLOOR_2, "2026-08-17T22:00:00Z", 40, false),
+                reading(FLOOR_2, "2026-08-24T10:40:00Z", 35, false),
+                reading(FLOOR_3, "2026-08-03T10:00:00Z", 50, false),
+                reading(FLOOR_3, "2026-08-03T11:00:00Z", 50, false),
+                reading(FLOOR_3, "2026-08-03T12:00:00Z", 50, false)));
+
+        var floors = service.overview().floors();
+
+        assertEquals(25.0, floors.getFirst().weekdayAverage());
+        assertNull(floors.get(1).weekdayAverage());
     }
 
     @Test
@@ -179,7 +217,7 @@ class GymDashboardServiceTest {
 
         assertEquals(FLOOR_2, result.facilityId());
         assertEquals(DayOfWeek.TUESDAY, result.weekday());
-        assertEquals(new GymOverview.PredictedPoint(result.chartStart(), 30.0, 3), result.predicted().getFirst());
+        assertEquals(new GymOverview.PredictedPoint(result.chartStart(), 30.0, 3, List.of()), result.predicted().getFirst());
         assertEquals(result.chartEnd(), result.predicted().getLast().time());
     }
 

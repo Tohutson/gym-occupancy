@@ -8,6 +8,7 @@ public record GymOverview(
         String timezone,
         Instant chartStart,
         Instant chartEnd,
+        int minimumSampleDays,
         List<FloorOccupancy> floors,
         List<MeasuredPoint> measured,
         List<PredictedPoint> predicted
@@ -23,10 +24,11 @@ public record GymOverview(
             Integer count,
             Integer capacity,
             Double percentOfCapacity,
-            Instant measuredAt
+            Instant measuredAt,
+            Double weekdayAverage
     ) {}
 
     public record MeasuredPoint(Instant time, Long totalCount, List<String> unavailableFloorIds) {}
 
-    public record PredictedPoint(Instant time, Double expectedCount, int sampleDays) {}
+    public record PredictedPoint(Instant time, Double expectedCount, int sampleDays, List<String> insufficientFloorIds) {}
 }
