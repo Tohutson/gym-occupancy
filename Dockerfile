@@ -1,4 +1,4 @@
-FROM node:22-alpine AS frontend
+FROM node:26.14.0-alpine AS frontend
 WORKDIR /workspace/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci

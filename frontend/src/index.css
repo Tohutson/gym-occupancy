@@ -1,20 +1,21 @@
 :root {
-  color: #1c1917;
-  background: #f7f7f5;
-  font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: Roboto, Arial, sans-serif;
+  color: #132748;
+  background: #f1f4fa;
   font-synthesis: none;
-  text-rendering: optimizeLegibility;
+  --royal: #003594;
+  --navy: #00205b;
+  --gold: #ffb81c;
+  --sky: #dbeeff;
+  --ink: #132748;
+  --muted: #51617a;
+  --border: #d9e1ee;
+  --display: "Barlow Condensed", "Arial Narrow", Roboto, sans-serif;
 }
 
 * { box-sizing: border-box; }
-
-html, body, #root { width: 100%; max-width: 100%; }
-
-body { margin: 0; overflow-x: clip; }
-
+body { margin: 0; }
 button, select { font: inherit; }
-
-button:focus-visible, select:focus-visible {
-  outline: 3px solid rgba(15, 118, 110, 0.25);
-  outline-offset: 2px;
-}
+a { color: inherit; }
+:focus-visible { outline: 3px solid #206be0; outline-offset: 3px; }
+h1, h2, p { margin: 0; }
