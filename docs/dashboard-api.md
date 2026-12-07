@@ -10,7 +10,7 @@ Send this request:
 GET /api/dashboard/facilities
 ```
 
-The response contains the latest known facility name, capacity, and measurement time. Use the `id` value in a dashboard request.
+Each facility appears once, with the name, capacity, and measurement time from its newest source reading. Use the `id` value in a dashboard request.
 
 ## Get dashboard data
 
@@ -31,12 +31,12 @@ The `facilityId` parameter is required. The `range` parameter accepts these valu
 The response contains these sections:
 
 - `current` contains the latest count, capacity percentage, closed state, and source measurement time.
-- `comparison` contains the historical comparison and its data sufficiency.
+- `comparison` compares an open reading with its historical weekday and time bucket. Closed readings use the existing `INSUFFICIENT_DATA` response with null comparison values.
 - `freshness` contains the database collection time and age.
-- `today` contains the current day's minimum, maximum, average, and peak time.
-- `measurements` contains the selected bounded time range.
-- `typicalDay` contains the weekday baseline and quartile range.
-- `recommendedVisitWindows` contains up to three later 30-minute buckets with the lowest expected counts.
+- `today` contains the minimum, maximum, average, and peak time from open readings since local midnight. All four fields are null when there are no open readings.
+- `measurements` contains raw open and closed readings from the selected bounded time range.
+- `typicalDay` contains the baseline and quartile range for the local weekday of the request.
+- `recommendedVisitWindows` contains up to three 30-minute windows with the lowest expected counts, shown in time order. Each window starts at or after the request time and falls within 6 a.m. to 11 p.m. in the source timezone.
 
 The API returns HTTP `400` for an invalid parameter. The API returns HTTP `404` when the facility has no measurements.
 

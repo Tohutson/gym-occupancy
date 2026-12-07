@@ -32,7 +32,7 @@ For the container deployment, install these tools:
 - Docker Engine.
 - Docker Compose v2.
 
-For local development, also install Java 17 and Node.js 22.
+For local development, install Java 25 LTS (Eclipse Temurin 25.0.5.1 or a later Java 25 security update) and Node.js 22.
 
 ## Start with Docker Compose
 
@@ -67,8 +67,8 @@ Run the backend tests:
 Run the frontend tests and build:
 
 ```bash
-npm --prefix gym-occupancy-frontend test -- --watchAll=false
-npm --prefix gym-occupancy-frontend run build
+npm --prefix frontend test -- --watchAll=false
+npm --prefix frontend run build
 ```
 
 Build the production image:

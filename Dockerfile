@@ -1,19 +1,20 @@
 FROM node:22-alpine AS frontend
 WORKDIR /workspace/frontend
-COPY gym-occupancy-frontend/package.json gym-occupancy-frontend/package-lock.json ./
+COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
-COPY gym-occupancy-frontend/ ./
+COPY frontend/ ./
 RUN npm run build
 
-FROM maven:3.9.16-eclipse-temurin-17 AS backend
+FROM eclipse-temurin:25.0.5.1_2-jdk-jammy AS backend
 WORKDIR /workspace
+COPY .mvn/ .mvn/
+COPY --chmod=755 mvnw ./
 COPY pom.xml ./
-RUN mvn -B dependency:go-offline
 COPY src/ src/
 COPY --from=frontend /workspace/frontend/build/ src/main/resources/static/
-RUN mvn -B package -DskipTests
+RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp package -DskipTests
 
-FROM eclipse-temurin:17-jre-jammy
+FROM eclipse-temurin:25.0.5.1_2-jre-jammy
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \

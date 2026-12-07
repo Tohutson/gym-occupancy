@@ -1,7 +1,7 @@
 package com.treyhutson.gym_occupancy.health;
 
 import com.treyhutson.gym_occupancy.config.OccupancyProperties;
-import com.treyhutson.gym_occupancy.repository.FacilityCountRepository;
+import com.treyhutson.gym_occupancy.persistence.FacilityCountRepository;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.stereotype.Component;

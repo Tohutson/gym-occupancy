@@ -8,8 +8,8 @@ The analysis uses these rules:
 
 1. Use the configured source timezone.
 2. Divide each day into 30-minute buckets.
-3. Select measurements from the same weekday.
-4. Exclude the current day.
+3. Select measurements from the target weekday. The chart and visit windows use the request's local date.
+4. Use only readings before the start of the target date.
 5. Use the previous 56 days by default.
 6. Exclude measurements that show a closed facility.
 7. Require measurements from at least three different dates for each bucket.
@@ -20,7 +20,7 @@ Set `OCCUPANCY_BASELINE_LOOKBACK` to change the lookback period. Set `OCCUPANCY_
 
 ## Current comparison
 
-The comparison uses a typical spread. The typical spread is the largest of these values:
+For an open reading, the comparison targets the local date and time of the latest measurement. The comparison uses a typical spread. The typical spread is the largest of these values:
 
 - Four people.
 - 15 percent of the historical mean.

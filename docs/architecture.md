@@ -26,7 +26,7 @@ OccupancyCollectionService -> PostgreSQL <- DashboardService
                                  health checks   React dashboard
 ```
 
-`ExternalFacilityService` owns the HTTP timeout, retry, and response validation behavior. `OccupancyCollectionService` owns timestamp conversion and transactional persistence. A failed collection does not create a row.
+The HTTP client configuration sets the request timeouts. `ExternalFacilityService` validates each response, and the scheduler makes the next attempt on its regular polling interval. `OccupancyCollectionService` owns timestamp conversion and transactional persistence. A failed collection does not create a row.
 
 `HistoricalBaselineService` reads a bounded eight-week period for one facility. `DashboardService` reads at most seven days of chart measurements for one facility. Normal dashboard requests do not load the full measurement table.
 
@@ -45,4 +45,4 @@ The default source timezone is `America/New_York`.
 
 Flyway owns production schema changes. Hibernate validates the result. Add a numbered migration in `src/main/resources/db/migration` for each schema change.
 
-The main query index starts with `facility_id`. Dashboard and baseline requests select one facility before they select a time range.
+Dashboard and baseline history queries use the index on facility ID and source measurement time. Retention and readiness use collection time.

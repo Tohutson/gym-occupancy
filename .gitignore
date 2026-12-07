@@ -34,8 +34,8 @@ build/
 
 # Local analysis and frontend build output
 /graphify-out/
-/gym-occupancy-frontend/node_modules/
-/gym-occupancy-frontend/build/
+/frontend/node_modules/
+/frontend/build/
 # Local secrets and environment overrides
 .env
 .env.*
